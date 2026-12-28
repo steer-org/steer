@@ -1,46 +1,39 @@
-# 项目范围
+# Platform support and release channels
 
-这篇说明 Steer（schema 10）里哪些事归共享核心管，哪些归各平台自己管。简单说：配置是什么意思由共享核心决定，怎么落到操作系统上由平台适配器决定。
+[Steer](../README.md) uses the same configuration model on three platforms. Each installation controls its own network stack. On a router, this can include traffic from other devices that use it as their gateway.
 
-## 共享核心
+## Release channels
 
-共享核心负责：
+Choose a build by platform. Use the files attached to the matching release and keep a backup of your configuration before switching channels.
 
-- schema 10 的配置格式（Canonical Intent）：全局设置、引导 DNS、节点、订阅、路由、DNS 配置、本地代理和规则；
-- 严格解码：UCI 里出现未知的 section/option 或者单值/列表写错，直接报错；Canonical JSON 出现未知字段或多余内容，也直接报错；
-- 语义校验：ID 是否唯一、引用的对象是否存在且启用、协议参数、端口、URL，以及「恰好一条直连路由、恰好一条默认规则」；
-- 规则匹配：按顺序命中第一条；同一个字段的多个值是「或」，不同字段之间是「且」；默认规则决定最终的 DNS 和路由；
-- 前置代理链：前置路由必须存在、启用、类型是 single，不能悬空、不能指向自己、不能绕成环；
-- 把配置确定性地编译成 sing-box 配置，包括每条路由的出口、DNS 路径、Geo 引用和所需的 sing-box 能力；
-- Apply 流程 `Prepare → Activate → Healthy → Finalize`，以及 `Disable`；
-- HTTP(S) 订阅：下载、解析、合并、保持节点 ID 稳定、保留被引用的过期节点；
-- 网络测试和测速的测量方式与报告格式。
+| Build | What to expect |
+| --- | --- |
+| [v0.15.8](https://github.com/steer-org/steer/releases/tag/v0.15.8) | Stable Linux archives and OpenWrt packages. The Mac DMG uses the older LaunchDaemon design. |
+| [v0.15.9](https://github.com/steer-org/steer/releases/tag/v0.15.9) | macOS-only stable release. The app embeds sing-box in a Network Extension. Available through the [stable cask](https://github.com/steer-org/homebrew-tap/blob/HEAD/Casks/steer.rb). |
+| [v0.16.0-alpha.10](https://github.com/steer-org/steer/releases/tag/v0.16.0-alpha.10) | Preview builds for all three platforms. DNS follows the traffic route by default. The Mac build adds smart switching and VPN On Demand. See the [preview cask](https://github.com/steer-org/homebrew-tap/blob/HEAD/Casks/steer@alpha.rb). |
+| [Default branch](https://github.com/steer-org/steer) | Development source. Changes after the tags above include region flags in the Mac routing graph and overview. |
 
-共享核心不知道 UCI、procd、launchd、systemd、nftables、pf、路由表号或任何平台目录。`status` 只返回当前运行的配置、健康状态和最近一次 Apply；配置是否合法由单独的 `validate` 回答。
+A shared schema number does **not** guarantee feature parity. For example, v0.15.8 and the preview both use schema 10, but the older parser predates remote rule sets and selector routes. Export or back up the original before opening it in a newer build. For older binaries, check the release tag's field definitions.
 
-## 平台适配器
+## Platform matrix
 
-**OpenWrt**
+This table describes the default branch. See [configuration](CONFIGURATION.md) for rule semantics.
 
-- UCI 格式的读写；订阅节点不进 UCI，而是存在 `/etc/steer/subscription-nodes`；
-- sing-box TUN 入站（`auto_route`/`auto_redirect`）；
-- 53 端口 DNS 接管，来源 MAC 规则用 sing-box 原生的 `source_mac_address`；
-- 一小段 nftables DNS 规则，以及固定的 TUN mark、路由表、优先级和 NFQUEUE；
-- procd 服务、开机钩子、本地健康检查；
-- 包内的 SRS 数据和 manifest、sing-box 远端规则集更新；
-- `/run/steer` 下的运行配置，`/var/lib/steer` 下的日志和订阅状态；
-- LuCI 界面、ucode RPC、ACL、软件包和 cron 订阅调度。
+| Capability | [OpenWrt](OPENWRT.md) | [Linux](LINUX.md) | [macOS](MACOS.md) |
+| --- | --- | --- | --- |
+| Primary interface | LuCI and CLI | CLI, optional Qt client | App and menu bar |
+| Saved settings | UCI | JSON | App Group JSON |
+| Runtime | procd, external sing-box | systemd, external sing-box | Packet tunnel, embedded sing-box |
+| Local network policy | TUN and nftables | TUN and nftables | Network Extension routes and DNS |
+| Match source MAC | Yes, if visible | Yes, if visible | No |
+| Managed WireGuard tunnels | No | No | Yes |
+| Probe and Starlark smart switching | No | No | Yes |
+| VPN On Demand | No | No | Yes |
 
-**Linux**：JSON 配置、systemd、只监听本机的网页界面。详见 [Linux](LINUX.md)。
+## Boundaries
 
-**macOS**：JSON 配置（App Group 共享容器）、`NEPacketTunnelProvider` System Extension（`TUNNEL_BUNDLE_ID.systemextension`）、`NEDNSSettings` 默认解析器与内嵌 `sing-box` 静态核心（`libsteerne.a`），以及 SwiftUI 图形界面。图形界面和 LuCI、Linux Qt 界面是同一层的东西，只调用后端核心，不自己实现规则或转发流量。详见 [macOS](MACOS.md)。
-
-平台相关的东西不进共享配置格式。只要配置含义和 Apply 流程一致，各平台的目录、界面、接管网络的方式、权限和服务管理都可以不同。
-
-## 交付和运行
-
-OpenWrt 提供签名的 APK 软件源，Linux 提供通用 tar.zst，macOS 通过 Homebrew Cask 分发经 Developer ID 签名和公证的应用。细节见[打包与发布](PACKAGING.md)。
-
-Apply 在切换之前做完配置和环境检查；切换之后才出错的，返回错误并保持现状，方便排查和重试。保存配置、应用配置、更新订阅是三件独立的事，界面分别显示结果。
-
-新增一个共享字段时，要一起改解码、校验、编译和三端界面。平台差异放在适配器里，并用对应平台的测试验证。
+- A route can select an existing proxy. Steer does not supply proxy accounts.
+- Source addresses and MACs depend on where Steer sees the traffic. A routed or translated client may no longer be individually identifiable.
+- An application using its own encrypted DNS can bypass the configured resolver. A successful probe only tests the selected target.
+- Platform capabilities and installed sing-box build options affect which configurations can run. Validate locally and check runtime health after applying.
+- There is no general-purpose command for restoring arbitrary configuration history. Save independent backups before changing a remote network.

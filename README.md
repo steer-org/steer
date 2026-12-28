@@ -1,95 +1,83 @@
 # Steer
 
-Steer 是一个透明代理的配置和管理工具，底层用 sing-box 转发流量。你在 Steer 里配置节点、路由、DNS 和分流规则，Steer 把它们检查一遍、翻译成 sing-box 配置，再负责在系统上启用。
+**Rule-based traffic routing for OpenWrt, Linux, and macOS.**
 
-代码分两层：共享的 Go 核心负责配置格式（项目里叫 Canonical Intent）、校验、编译、应用流程、订阅和测速；各平台的适配器负责网卡、防火墙和系统服务这些和操作系统打交道的部分。
+Steer lets you decide which connections go directly to their destination, which use a proxy or tunnel, and which to block. It turns your rules into a [sing-box](https://github.com/SagerNet/sing-box) configuration and manages the routing and DNS settings on each platform. On macOS, Steer also manages [WireGuard tunnels](docs/WIREGUARD.md) and lets you choose which local services a peer can reach.
 
-当前稳定版是 **0.15.8**，当前预览版是 **0.16.0-alpha.10**，配置格式版本是 **schema 10**。支持三个平台：
+[Install](#install) · [Write your first rule](docs/CONFIGURATION.md) · [Security](#security-and-access-control) · [Architecture](docs/ARCHITECTURE.md) · [Development](docs/DEVELOPMENT.md) · [Releases](https://github.com/steer-org/steer/releases)
 
-- **OpenWrt 25.12.5 x86/64**：提供 APK 软件源。
-- **Linux（systemd）**：提供 x86_64 和 aarch64 的通用 tar.zst 包。
-- **macOS（Apple Silicon，macOS 13+）** 使用 Homebrew Cask 分发，内嵌系统网络扩展与 sing-box 1.14.4。首次连接需要在系统设置中授权。
+## How routing works
 
-## 功能
+Suppose you want to use a proxy for one domain and keep everything else direct. Create a proxy route, then add a domain rule above the default rule.
 
-- **分流规则**：按顺序匹配，命中第一条就停。可以按域名、GeoSite、目标 IP、GeoIP、来源网段、来源 MAC、网络类型、协议、端口和本地代理入口匹配。
-- **路由**：直连、拒绝，或者走某个节点。走节点的路由可以再套一层前置代理（链式代理），层数不限，但不能绕成环。拒绝路由在配置里写作 `kind: block`（为了兼容旧配置），实际生成的是 sing-box 的 `reject`。
-- **节点类型**：SOCKS、HTTP、Shadowsocks、VMess、VLESS、Trojan、Hysteria、ShadowTLS、TUIC、Hysteria2、AnyTLS、SSH、NaiveProxy，以及本机 Tor。
-- **DNS**：支持 UDP、TCP、DoT、DoH、DoQ、DoH3。每一对实际用到的「DNS 配置 + 路由」都有自己独立的查询通道。
-- **订阅**：支持 HTTP(S) 订阅。节点 ID 在多次更新之间保持不变；订阅里消失的节点如果没有被路由引用，会被自动清理，被引用的会保留并标记为过期。
-- **测试**：可以测试当前网络能否访问三个可配置的目标网址，也可以单独测试某个节点或整条路由链。
-- **IPv6 内核直连（可选）**：如果能根据规则提前确定某个 IPv6 流量一定走直连，就直接交给内核处理，不经过 sing-box。确定不了的仍走完整的规则匹配。
-- **OpenWrt**：用 UCI 存配置、LuCI 做界面、procd 管服务。流量由 sing-box TUN 接管，源 MAC 规则用 sing-box 1.14 的原生能力实现，nftables 只额外加了一小段 DNS 转发规则。
-- **Linux**：配置存成 JSON 文件，流量由 sing-box TUN 接管；nftables 规则同时处理本机和虚拟机/Docker 的 DNS，并在 nftables 服务重启后自动恢复；自带一个只监听本机地址的网页管理界面。
-- **macOS**：SwiftUI 图形界面通过进程内静态链接的 `libsteerne.a` 与 App Group（`APP_GROUP_ID`）读写、校验配置和管理订阅；流量与系统默认 DNS 由内嵌 `TUNNEL_BUNDLE_ID.systemextension`（`NEPacketTunnelProvider`）配合内嵌 `sing-box 1.14.4` 接管。热重载时外层 VPN 会话不断开；运行配置实际发生变化时会重建内嵌 `sing-box` 实例（现有活动连接会中断，启动失败时自动恢复上一运行实例）。
-- **macOS**：支持分流图、DNS 解析组、域名诊断和配置检查。DNS 默认跟随业务主出口，可通过服务器查询出口或解析组覆盖。详见 [macOS 使用说明](docs/MACOS.md)。
-- **Geo 数据**：CI 把 Loyalsoldier 的 GeoSite/GeoIP 转成 sing-box 的 SRS 格式，随安装包附带一份，离线也能启动。sing-box 每 24 小时会去 GitHub Pages 检查一次更新。
+| Order | Match | Action |
+| --- | --- | --- |
+| 1 | `domain:example.com` | Send `example.com` and its subdomains through the proxy |
+| 2 | Default | Connect directly |
 
-## 不做什么
+Steer uses the first matching rule. On the current branch, DNS queries follow the selected route unless you override the resolver path. You can change the proxy behind a route without rewriting the rules that use it.
 
-- Linux 和 OpenWrt 安装包不锁定 sing-box 版本：应用配置时让系统实际安装的 sing-box 检查生成的配置并读取编译选项，不兼容直接报错；macOS 在编译期将固定版本 `sing-box 1.14.4` 静态链接进 `libsteerne.a`。
-- 引导 DNS（Bootstrap DNS）必须填 IP 地址，且固定直连。远程订阅和 Geo 数据里不能包含会在本机执行的操作。
-- 启用时，配置里必须恰好有一条直连路由和一条默认规则。
-- 三个测试网址都必须填写，且必须是 HTTPS，没有默认值。
-- 没有自动故障切换、多版本配置历史或手动回滚命令，也不持久化记录每个连接实际走了哪个出口。
-- 配置有错、sing-box 不支持或原生检查不通过，都会直接拒绝。OpenWrt/Linux 切换到新配置后才出错的保持出错状态；macOS 在扩展热重载时若新实例启动失败会自动恢复热重载前正在运行的实例（恢复亦失败则主动断开 VPN 以撤回系统路由，不黑洞流量）。
+[See the complete example](docs/CONFIGURATION.md#route-one-domain-through-a-proxy) · [Check platform support](docs/SCOPE.md)
 
-## 文档
+## Install
 
-- [项目范围](docs/SCOPE.md)
-- [架构](docs/ARCHITECTURE.md)
-- [配置与使用](docs/CONFIGURATION.md)
-- [开发与验证](docs/DEVELOPMENT.md)
-- [打包与发布](docs/PACKAGING.md)
-- [测试说明](tests/README.md)
-- [Linux](docs/LINUX.md)
-- [macOS](docs/MACOS.md)
-- [WireGuard（macOS）](docs/WIREGUARD.md)：导入配置、按 AllowedIPs 分流、让对端访问本机服务、Endpoint 地址变化后自动刷新。
+Choose the package for your platform. Releases can ship independently, so a newer macOS release may have no Linux or OpenWrt assets.
 
-## 命令行
+| Platform | Install | Manage |
+| --- | --- | --- |
+| **macOS** · Apple Silicon, macOS 13+ | [Homebrew or app bundle](docs/MACOS.md) | SwiftUI app and menu bar |
+| **OpenWrt** · 25.12.5, x86/64 | [Signed APK feed](docs/OPENWRT.md) | LuCI under **Services → Steer**, or UCI and the CLI |
+| **Linux** · systemd, x86_64 or aarch64 | [Binary archive](docs/LINUX.md) | JSON and the CLI, or the optional Qt client via `steerd` |
+
+On a Mac, install the stable app with Homebrew and approve the network extension and VPN configuration when prompted.
+
+```sh
+brew tap steer-org/tap
+brew install --cask steer-org/tap/steer
+```
+
+On OpenWrt and Linux, start with the supplied configuration. It leaves Steer disabled and uses a direct default route. Review your DNS resolver and test URLs before enabling it. Keep a way to reach the machine locally when changing a remote host or router.
+
+## What you can configure
+
+- **Traffic rules.** Match domains, IP prefixes, GeoSite or GeoIP categories, ports, protocols, or local proxy listeners. On routers, match a client by source address or MAC address.
+- **Exits.** Use a single node, chain routes, choose a member of a group, or let sing-box test a pool of nodes. A separate pool can carry UDP traffic.
+- **DNS.** Choose a resolver per rule, send its queries over a specific route, or use the local DNS group settings on macOS.
+- **Sources.** Import node links, refresh subscriptions, or use a supported sing-box policy. Review what a source controls before enabling rule updates. [Import formats](docs/SUBSCRIPTION_COMPATIBILITY.md)
+- **Diagnostics.** Check the active configuration, probe a node or route, and compare the result with a direct connection.
+
+The guides describe the default branch. The macOS preview adds [smart switching](docs/MACOS.md#smart-switching) for choosing an exit and [VPN On Demand](docs/MACOS.md#vpn-on-demand) for starting and stopping the tunnel. See [release differences](docs/SCOPE.md#release-channels) before choosing a build.
+
+## Security and access control
+
+On macOS, WireGuard encrypts traffic between peers. Steer separately controls access to services on your Mac. For example, you can let your phone reach a development server on your Mac without also granting it access to SSH.
+
+- **Deny by default.** Steer rejects incoming WireGuard connections to local services unless a rule matches the source address range, protocol and port. The destination must be a loopback address on the Mac.
+- **Local grants.** A policy subscription can update a tunnel’s endpoint, but it cannot grant access to local services. If a refresh replaces a peer’s public key, the replacement does not inherit the old grant.
+
+[Configure access for one device](docs/WIREGUARD.md#example-share-a-development-server) · [Review the access policy tests](go/internal/subscription/policy_wireguard_access_test.go)
+
+## Check a configuration
+
+On Linux and OpenWrt, run these commands with permission to read the installed configuration. They leave the active routing policy unchanged.
 
 ```sh
 steer version
 steer validate
-steer apply
-steer health
 steer status
-steer probe --kind direct
-steer subscription status
-steer geo-catalog --kind geosite
-steer cleanup
 ```
 
-对外的命令就是上面这几个：`version validate apply health status probe subscription geo-catalog cleanup`。编译出来的中间结果和平台执行计划属于内部细节，命令行和 RPC 都不提供。
+After reviewing the changes, run `steer apply` and then `steer health`. On macOS, use **Save and Apply** in the app. Saving alone leaves the current tunnel configuration in place.
 
-Linux 版的源码目录是 `cmd/steer-linux`，安装后命令名同样是 `steer`。它额外带一个网页管理界面：
+## For developers
 
-```sh
-sudoedit /etc/steer/web.json
-steer web-token
-steer web
-steer subscription status
-```
+The [Go core](go/internal) validates the shared configuration model and compiles it for sing-box. Platform adapters handle interfaces, DNS, firewall rules, and service lifecycles. Steer manages each installation locally.
 
-GitHub Release 里有 `steer-linux-x86_64.tar.zst` 和 `steer-linux-aarch64.tar.zst`，包里带了一份 Geo 数据，但不包含 sing-box、geoview 或 DAT 数据库。本仓库不打 deb、rpm、Arch 等发行版的包；发行版维护者请从源码 tag 构建，并安装为 `/usr/bin/steer`。
+- [Architecture and apply lifecycle](docs/ARCHITECTURE.md)
+- [Build, test, and contribute](docs/DEVELOPMENT.md)
+- [WireGuard on macOS](docs/WIREGUARD.md)
+- [Report a problem](https://github.com/steer-org/steer/issues) — include your platform, Steer version, and a minimal example with credentials and private URLs removed.
 
-macOS 稳定版发布后，可用 `brew install --cask steer-org/tap/steer` 安装。在 Steer 菜单中点「检查更新…」即可下载、断开 VPN 并升级。预览版见 `steer@alpha`。[安装和更新说明](macos/DISTRIBUTION.md)
+## License
 
-## OpenWrt 软件源
-
-OpenWrt 25.12.5 x86_64 可以直接添加 GitHub Pages 上的软件源，索引由 CI 签名：
-
-```sh
-wget -O /etc/apk/keys/steer-apk.pem \
-  https://steer-org.github.io/steer/openwrt/25.12.5/x86_64/steer-apk.pem
-echo 'https://steer-org.github.io/steer/openwrt/25.12.5/x86_64/packages.adb' \
-  >> /etc/apk/repositories.d/customfeeds.list
-apk update
-apk add steer luci-app-steer luci-i18n-steer-zh-cn
-```
-
-软件源里有 `steer`、`luci-app-steer`、简体中文翻译，以及一份 sing-box x86_64 APK。这份 sing-box 是 SagerNet 官方构件，按固定版本下载后用 Steer 的密钥重新签名。Geo 数据直接包含在 `steer` 包里。请不要用 `--allow-untrusted` 跳过索引签名检查。
-
-## 许可证
-
-GPL-3.0-or-later。sing-box（GPL-3.0-or-later）、cronet-go（BSD-3-Clause）、Geo 数据等第三方组件遵循各自的许可证。Steer 不修改上游 sing-box 源码：OpenWrt 软件源直接重签并转发 SagerNet 官方 APK；macOS 从未修改的 `github.com/sagernet/sing-box` 模块源码编译静态库并随应用附带许可证文本。
+[GPL-3.0-or-later](LICENSE). Third-party components and data retain their respective licenses.

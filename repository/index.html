@@ -1,25 +1,37 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Steer OpenWrt 软件源</title>
+  <title>Steer packages for OpenWrt</title>
   <style>
     :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
-    body { max-width: 52rem; margin: 4rem auto; padding: 0 1.25rem; line-height: 1.6; }
+    body { max-width: 48rem; margin: 3rem auto; padding: 0 1.25rem; line-height: 1.6; }
     code, pre { font-family: ui-monospace, monospace; }
     pre { overflow-x: auto; padding: 1rem; border: 1px solid #8886; border-radius: .5rem; }
+    h1, h2 { line-height: 1.2; }
+    a { text-underline-offset: .2em; }
   </style>
 </head>
 <body>
-  <h1>Steer OpenWrt 软件源</h1>
-  <p>适用于 OpenWrt 25.12.5 x86_64。索引由项目 CI 使用固定 P-256 密钥签名，包含 Steer、LuCI、简体中文翻译，以及校验官方摘要后由同一密钥重签的 SagerNet sing-box APK。</p>
-  <pre><code>wget -O /etc/apk/keys/steer-apk.pem \
-  https://steer-org.github.io/steer/openwrt/25.12.5/x86_64/steer-apk.pem
-echo 'https://steer-org.github.io/steer/openwrt/25.12.5/x86_64/packages.adb' \
-  &gt;&gt; /etc/apk/repositories.d/customfeeds.list
+  <main>
+    <h1>Steer packages for OpenWrt</h1>
+    <p>This signed APK feed targets <strong>OpenWrt 25.12.5 on x86/64</strong>. It includes Steer, the LuCI app, a Simplified Chinese translation and the upstream sing-box APK verified and re-signed by Steer.</p>
+    <p>Check your firmware and target with <code>ubus call system board</code>. For other platforms, see the <a href="https://github.com/steer-org/steer#install">installation guide</a>.</p>
+    <h2>Verify the signing key</h2>
+    <pre><code>feed=https://steer-org.github.io/steer/openwrt/25.12.5/x86_64
+wget -O /tmp/steer-apk.pem "$feed/steer-apk.pem"
+sha256sum /tmp/steer-apk.pem</code></pre>
+    <p>Compare the result with the SHA-256 of the <a href="https://github.com/steer-org/steer/blob/master/keys/steer-apk.pem">repository key</a>. Stop if it differs.</p>
+    <pre><code>26ea598c23daedaf7580f6fb6433a511987dbaae8bb80b4f34c12b45475ee2fc</code></pre>
+    <h2>Install Steer and LuCI</h2>
+    <p>In the same shell, add the feed once and leave signature checks enabled.</p>
+    <pre><code>cp /tmp/steer-apk.pem /etc/apk/keys/steer-apk.pem
+printf '%s\n' "$feed/packages.adb" &gt; /etc/apk/repositories.d/steer.list
 apk update
-apk add steer luci-app-steer luci-i18n-steer-zh-cn</code></pre>
-  <p><a href="openwrt/25.12.5/x86_64/packages.adb">packages.adb</a> · <a href="openwrt/25.12.5/x86_64/steer-apk.pem">签名公钥</a> · <a href="geodata/latest/manifest.json">当前 Geo manifest</a> · <a href="https://github.com/steer-org/steer">源代码</a></p>
+apk add steer luci-app-steer</code></pre>
+    <p>For Simplified Chinese, also install <code>luci-i18n-steer-zh-cn</code>. Open <strong>Services → Steer</strong> and follow the <a href="https://github.com/steer-org/steer/blob/master/docs/OPENWRT.md">first connection guide</a>.</p>
+    <p><a href="openwrt/25.12.5/x86_64/packages.adb">Package index</a> · <a href="openwrt/25.12.5/x86_64/steer-apk.pem">Public key</a> · <a href="geodata/latest/manifest.json">Geo manifest</a> · <a href="https://github.com/steer-org/steer">Source</a></p>
+  </main>
 </body>
 </html>

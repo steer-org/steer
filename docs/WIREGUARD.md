@@ -1,89 +1,69 @@
-# WireGuard（macOS）
+# WireGuard on macOS
 
-macOS 版 Steer 从 0.11.1 起支持直接用 sing-box 的用户态 WireGuard endpoint 建立双向连接（无需安装官方 WireGuard App）；本分支起运行在 `NEPacketTunnelProvider` 隧道扩展进程内，复用同一块系统 `utun` 网卡。目前只有 macOS 支持完整的隧道管理和 Endpoint 地址刷新；Linux 和 OpenWrt 遇到启用的隧道会直接报「平台不支持」。
+Steer runs sing-box’s userspace WireGuard endpoint inside the existing packet tunnel. You do not need a separate WireGuard app. The Linux and OpenWrt adapters reject enabled managed tunnels.
 
-## 使用
+## Import and route
 
-1. 打开 **WireGuard → 导入 .conf**，粘贴配置或选择文件，看一下导入预览。
-2. 默认会创建一条隧道、一个 WireGuard 出口，以及一条放在默认规则前面的 AllowedIPs 规则。不想要这条自动规则可以取消，自己写按域名、IP 或端口匹配的规则指向这个出口。
-3. 保存并应用。运行期间不要同时开着用同一套密钥的官方 WireGuard 隧道，否则同一个 Peer 会在两个客户端之间来回切换。
+1. In the [Mac app](MACOS.md), open WireGuard and import a `.conf` file or paste its contents. Review the addresses and peer networks before saving.
+2. The importer can create a tunnel, a `wireguard` route pointing at it and an AllowedIPs rule before the default. Omit the rule if you want to select this route yourself by domain, destination or port.
+3. Check your DNS settings separately. An imported `DNS=` field is advisory.
+4. Save and apply. Stop any other client using the same peer identity. Check a known service on the remote network.
 
-对象之间的关系是 `wireguard_tunnels → routes(kind=wireguard, tunnel=<ID>) → rules(route=<ID>)`。一条隧道有私钥、本地地址、MTU、监听端口和若干 Peer；每个 Peer 有 Endpoint、公钥、可选的预共享密钥、AllowedIPs 和 Keepalive。底层设置了 `system: false`，不会多出一块系统网卡。
+The importer accepts `PrivateKey`, `Address`, `ListenPort`, `MTU` and `DNS` under Interface. Peer fields include `PublicKey`, `PresharedKey`, `Endpoint`, `AllowedIPs` and `PersistentKeepalive`. Unsupported settings such as `PostUp`, `PostDown`, `Table` and `SaveConfig` cause an import error. Steer does not execute configuration scripts.
 
-**AllowedIPs 规则**
+## What AllowedIPs means
 
-- 规则里写 `allowed_ips: true`，表示「目标 IP 落在这个出口所属隧道的任一 Peer 的 AllowedIPs 里」。配置里只存这个引用，编译时才展开成具体网段。
-- 它不能和 `ip_match` 同时用，也不能用在默认规则上。
-- 不同隧道的网段重叠会给出警告；同一条隧道里两个 Peer 写了完全相同的网段，不允许保存。
-- 写了 `0.0.0.0/0` 或 `::/0`，就会匹配该地址族剩下的所有流量，导入预览和校验都会提醒。
-- 生成规则不会改动 Peer 自己的 AllowedIPs，它们仍然用来选择 Peer 和检查收到的包的来源地址。
+A rule with `allowed_ips: true` references the selected tunnel’s current peer prefixes. The compiler expands them each time it builds the configuration.
 
-**和私网直连的关系**
+- Do not combine it with `ip_match` or put it on the default rule.
+- A `0.0.0.0/0` or `::/0` covers all remaining traffic in that address family. Check rule order before importing a full tunnel.
+- Identical prefixes on different peers of a single tunnel are invalid. Overlapping networks on separate tunnels can produce warnings.
+- For a switchable path, put the selector rule before any broader AllowedIPs match. Check that the selected peer permits the destination **and** its DNS server. See [smart switching](MACOS.md#smart-switching).
 
-启用 WireGuard 后，macOS 的「私网走直连」从用户规则前面挪到普通规则之后、默认规则之前，规则页会显示这个位置。明确的 WireGuard 网段也会加进 TUN 的 `route_address`。和物理局域网完全重叠的网段、链路本地或系统保留网段需要你自己规划，改 AllowedIPs 解决不了所有路由冲突。
+## Allow a peer to reach a service on this Mac
 
-## 在「规则与旁路 → 分流规则」切换出口
+Incoming access is opt-in. In the tunnel editor, specify the peer source prefix, TCP or UDP, the destination port and the loopback service address and port. Limit each entry to the intended peer and service.
 
-在「出口切换」里，每个出口组只有一个菜单。组名旁的规则数包含使用此组的已启用规则，悬停可以查看规则名。比如「校园网」有域名和 IP 两条规则，选一次「直连 (DIRECT)」或「WireGuard · wg-101」就会同时切换。默认规则可使用同样的方式切换。多节点代理路由也会显示菜单，有独立 UDP 节点池时可以分别选择。
+The local service must listen on the chosen loopback address or a compatible wildcard. It generally sees a loopback source. Keep its own authentication enabled. Unlisted inbound connections are rejected. This feature does not forward to other LAN hosts.
 
-- 未连接时显示配置的默认值。首次使用完整订阅时按 sing-box 的 `default` 选择，省略时选首项。运行中的实际选择以服务回读结果为准。切换只影响新连接，现有连接和 DNS 缓存可能仍沿用旧路径。
-- 本地配置可在「节点与路由 → 路由」新增「出口组」，添加至少两个已启用且不同的直连、WireGuard 或代理路由。首项为默认值。组成员不能再是一个混合出口组，也不能设置独立 UDP 节点。含普通代理的出口组不支持经代理转发 ICMP。
-- 在分流规则编辑器中指定路由，然后保存并应用。完整策略中的托管出口组由订阅维护。切换当前出口不会修改订阅或规则内容。未应用修改期间，先处理修改再切换。
-- 所有可切换出口组（包括本地出口组、订阅托管出口组、多节点代理组及其独立 UDP 组）均支持配置**多条命名智能切换策略**（`main.selector_autos`，每组最多 8 条）：在「分流与出口」中采用 `分流规则 → 出口组 → 切换策略 → 可选出口` 结构，将「固定选择」「自动选优」与各「智能切换」策略放在节点前面一层，箭头会直指当前策略实际命中的具体出口；点击任意真实出口节点会自动切回「固定选择」。智能切换支持内置规则探针（默认支持直接检测校园网/内网 DNS 可达性，也支持 TCP 端口、HTTP/HTTPS 状态或证书指纹、物理网卡网段）或进程内 Starlark 沙盒脚本（`def select(ctx):`），可自动在直连、WireGuard、各代理节点或「自动选优」（`@auto`）之间热切换。底层仍编译为标准 `sing-box` 嵌套 `selector`（`-smart` / `-smart-<id>` / `-udp-smart-<id>`，不修改 `sing-box`），仅当前激活的那条智能切换策略在后台探测，其余未选中策略保持静默零开销；切到某条智能切换策略、切 Wi-Fi 或唤醒时立即重测并刷新关联 DNS 缓存。智能切换配置仅保存在本机，订阅刷新不会覆盖或注入；修改并保存应用探针或脚本配置时，会与其他配置变更一样触发核心重载。
+The importer normalizes local interface addresses to host prefixes (`/32` or `/128`). Keep remote networks in the peer’s AllowedIPs. Review any conversion shown in the preview.
 
-检查组的域名、目标 IP 和专用 DNS 是否都能经所选 Peer 到达。Submelo 在完整输出中可为组里的单机 IP 规则和专用 DNS 加入精确的 Peer 前缀，这些前缀不会自动生成优先于切换组的分流规则。私网域名解析出的地址也需要能进入系统隧道。用单独的路由模块记录这些精确地址时，DNS 改变后应重新核对。远端网关仍须支持相应目的地。
+### Example: share a development server
 
-## 让对端访问本机服务
+Suppose your Mac runs a development server on `127.0.0.1:8080` and your phone has the WireGuard address `10.8.0.42`. The phone must already have a route to the Mac’s tunnel address. On the Mac, confirm that the peer’s AllowedIPs cover the phone’s address.
 
-隧道编辑器里的「远端访问本机」可以设置：对端来源网段、TCP/UDP、隧道里的目标端口、本机回环地址和服务端口。比如 `10.20.0.1/32 → TCP 22 → 127.0.0.1:22`。没有列出来的入站连接一律拒绝，不会掉进普通分流或默认出口。
+Create one local access rule in the tunnel editor:
 
-- 本机服务要监听对应的回环地址或通配地址。IPv4 和 IPv6 可以分别转到 `127.0.0.1` 和 `::1`，也可以指定转到另一个地址族的回环地址。
-- 目前只能访问本机服务，不能转发到局域网其他机器。
-- 本机应用看到的来源通常是回环地址，对端的真实来源由 Steer 的入站规则检查。
-- sing-box 会把本地地址网段内的目标都映射到回环，所以本地地址只能是 `/32` 或 `/128`。导入常见的 `/24`、`/64` 配置时，地址保留、前缀改成单个主机，预览里会提示；对端网段仍然写在 AllowedIPs 里。
+| Field | Value | Purpose |
+| --- | --- | --- |
+| Source | `10.8.0.42/32` | Match only the phone’s tunnel address |
+| Network | `tcp` | Leave UDP closed |
+| Tunnel port | `8080` | The port the phone connects to |
+| Local target | `127.0.0.1:8080` | The service listening on the Mac |
 
-## 用 iPhone 上的 Herdr 连接 Mac
+Save and apply. On the phone, use the **Mac’s tunnel address** with port 8080. The loopback address belongs in the Mac’s rule only. With this rule alone, SSH and other unlisted services remain inaccessible through the tunnel. Keep application authentication enabled and remove the rule when you finish testing.
 
-先在 Mac 上运行 Herdr 桌面版或独立的 `herdr-core`，并确认 SSH 服务监听 `127.0.0.1:22` 或通配地址。Herdr TUI 有独立的服务，手机原生应用不会列出 TUI 管理的会话。详见 [Herdr 手机端说明](https://herdr.dev/mobile/)。
+### What happens when a subscription changes?
 
-1. 选择能到达手机的 WireGuard 隧道，展开「远端访问本机 → iPhone 上的 Herdr（SSH）」。填写手机的隧道地址，例如 `10.20.0.3`。Peer 的 AllowedIPs 需覆盖该地址，网关也需允许两端通信。
-2. 添加后复核并保存应用。只允许所填单个地址通过此隧道访问本机 SSH，目标为 `127.0.0.1:22`。这会开放完整 SSH 服务，仍由 SSH 负责身份验证。此操作不安装或启动任何服务。
-3. 在 iPhone 的 Connect a machine 填入 Mac 的隧道地址、Mac 本地用户名和 22。首次连接先核实主机身份。
+Steer keeps local grants separate from the downloaded policy. An endpoint port change can preserve a grant. A replacement peer key or a change in which peer owns the permitted source addresses can invalidate it. If you see `LOCAL_ACCESS_REVIEW`, verify the peer and source range before granting access again.
 
-远程策略无法授予本机服务访问权。刷新托管隧道时，仅在订阅、隧道、地址集合、密钥和授权来源所属的 Peer 保持一致时沿用本地授权。出现 `LOCAL_ACCESS_REVIEW` 时，请确认新身份后在本机重新授权。删除或停用该策略再重新导入，也需要重新检查本机放行项。
+The [rule compiler](../go/internal/compiler/wireguard.go) places a rejection rule after the local exceptions. The [subscription tests](../go/internal/subscription/policy_wireguard_access_test.go) check that remote data cannot grant access or transfer an existing grant to a replacement peer.
 
-可以在一个 Steer 实例中同时使用多条 WireGuard 隧道。重叠目的网段按分流规则先后匹配，较具体的网段应在前。迁移时先关闭旧客户端对同一 Peer 的使用。
+## Endpoint changes
 
-## Endpoint 域名和地址刷新
+An endpoint hostname must be resolvable through bootstrap DNS before the tunnel is available. The extension checks it shortly after startup and then about once a minute. It keeps the existing address if the result still includes it. A failed lookup leaves the existing value in use for a later retry.
 
-Endpoint 可以写域名。每条隧道可以选择跟随引导 DNS，或者优先 IPv4/IPv6、只用 IPv4/IPv6。Endpoint 域名固定用引导 DNS 解析，不会用必须经过隧道才能访问的 DNS，所以引导 DNS 要在隧道没连上时也能用。
+Steer caches resolved addresses in `run/wireguard-endpoints.json` in the App Group. The original hostname stays in the saved configuration. When an address changes, the extension can rebuild the embedded core without dropping the outer VPN session. Existing connections can still break. A cached IP confirms a DNS lookup, not a handshake.
 
-- `TUNNEL_BUNDLE_ID.systemextension` 启动约 10 秒后检查一次，之后每 60 秒直接通过引导 DNS（不使用缓存）检查一次 Endpoint 域名地址。
-- 如果 DNS 返回的地址里还包含当前在用的地址，就继续用，避免多地址的顺序变化导致反复重连。解析失败时保留原地址，下一轮再试。
-- 解析出的地址写在 App Group `run/wireguard-endpoints.json` 缓存里，用户配置和生成的配置里仍然是域名。
-- 地址变化时，外层 VPN `utun` 会话不断开，扩展进程内会重建内嵌 `sing-box` 实例（**重建核心会使现有活动连接中断**；首次启动尚无地址缓存时，启动约 10 秒后固定解析地址也会触发一次核心重建。仅在新实例启动成功后才提交地址缓存；若启动失败则自动恢复原实例并在下一轮重试）。
-- 最近一次成功的地址会缓存下来供下次启动使用，启动后再重新查 DNS。缓存的地址不代表握手成功过。
+## Troubleshooting and privacy
 
-WireGuard 页显示的是 Endpoint 的解析结果和错误，不代表握手成功或服务可用。目前没有单个 Peer 的无中断更新、握手统计，也不会在探测失败后自动换用其他地址。
+Test in order: endpoint DNS, selected route, peer prefixes, remote gateway, destination service. For inbound access, check the peer source and the local listener separately. Redact private keys, preshared keys and peer addresses before sharing logs or configuration.
 
-## 导入范围和安全
-
-能导入的字段：Interface 的 PrivateKey、Address、ListenPort、MTU、DNS，Peer 的 PublicKey、PresharedKey、Endpoint、AllowedIPs、PersistentKeepalive。
-
-- `DNS=` 只作为导入时的提示，不会改 DNS 配置或系统 DNS。内网域名需要你自己加 DNS 规则。
-- PostUp/PostDown、Table、SaveConfig 和其他不支持的字段会让导入失败，不会执行脚本，也不会悄悄丢掉。
-- 私钥和预共享密钥只存在受保护的配置文件里。生成的运行配置和地址缓存权限是 0600，临时目录是 0700，解析状态里没有密钥。
-- 停用 Steer 会删掉临时运行配置，用户配置和地址缓存保留。
-
-WireGuard 不改变现有的系统 DNS 接管方式，也不保证：透明处理任意 IP 协议、保留应用的原始来源 IP、站点互联、接管所有绕过 TUN 的 DNS。
-
-## 测试
-
-共享 Go 测试覆盖导入、字段和引用校验、AllowedIPs 更新、规则顺序、入站默认拒绝、地址缓存和失败重试；Swift 测试覆盖导入流程、自动规则和默认规则的位置。
-
-还有一个真实的双端测试：用发布时固定的 sing-box 1.14.4 在本机起两个用户态 WireGuard endpoint，验证 TCP/UDP 往返、通过隧道查询内网 DNS 后访问服务，以及没开放的服务被拒绝。它不创建 TUN，也不改主机路由：
+The [WireGuard tests](../go/internal/wireguard) include an optional two-endpoint exercise that does not create a host TUN interface.
 
 ```sh
 cd go
 STEER_WG_SING_BOX=/absolute/path/to/sing-box go test ./internal/wireguard -run TestNativeWireGuardRemoteAccess -count=1 -v
 ```
+
+If the test reports `initialize cache-file: timeout` before a connection is established, check the test environment first. Both sing-box processes need independent cache paths and nonconflicting control listeners. The current test uses a shared state directory.
