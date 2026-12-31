@@ -101,7 +101,7 @@ For a proxy pool, `selection` accepts `manual` or `auto`. A `detour` on a proxy 
 
 ## DNS routing
 
-On the 0.16 preview and current source, a query normally follows the primary traffic route. **Upgrading from 0.15.9 on macOS?** That build falls back to direct DNS. Set an explicit `query_route` if you want to keep a particular path.
+On 0.16.0 and current source, a query normally follows the primary traffic route. **Upgrading from 0.15.9 on macOS?** That build falls back to direct DNS. Set an explicit `query_route` if you want to keep a particular path.
 
 The current lookup order is:
 

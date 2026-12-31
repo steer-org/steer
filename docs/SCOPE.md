@@ -8,12 +8,12 @@ Choose a build by platform. Use the files attached to the matching release and k
 
 | Build | What to expect |
 | --- | --- |
-| [v0.15.8](https://github.com/steer-org/steer/releases/tag/v0.15.8) | Stable Linux archives and OpenWrt packages. The Mac DMG uses the older LaunchDaemon design. |
-| [v0.15.9](https://github.com/steer-org/steer/releases/tag/v0.15.9) | macOS-only stable release. The app embeds sing-box in a Network Extension. Available through the [stable cask](https://github.com/steer-org/homebrew-tap/blob/HEAD/Casks/steer.rb). |
-| [v0.16.0-alpha.10](https://github.com/steer-org/steer/releases/tag/v0.16.0-alpha.10) | Preview builds for all three platforms. DNS follows the traffic route by default. The Mac build adds smart switching and VPN On Demand. See the [preview cask](https://github.com/steer-org/homebrew-tap/blob/HEAD/Casks/steer@alpha.rb). |
-| [Default branch](https://github.com/steer-org/steer) | Development source. Changes after the tags above include region flags in the Mac routing graph and overview. |
+| [v0.16.0](https://github.com/steer-org/steer/releases/tag/v0.16.0) | Current stable release for OpenWrt, Linux and macOS. DNS follows the traffic route by default on all platforms. The Mac build embeds sing-box in a Network Extension and includes smart switching, VPN On Demand and shared node region flags. Available through the [stable cask](https://github.com/steer-org/homebrew-tap/blob/HEAD/Casks/steer.rb). |
+| [v0.15.9](https://github.com/steer-org/steer/releases/tag/v0.15.9) | Earlier macOS-only stable release (Network Extension with direct DNS fallback by default). |
+| [v0.15.8](https://github.com/steer-org/steer/releases/tag/v0.15.8) | Earlier stable Linux archives and OpenWrt packages. The Mac DMG uses the legacy LaunchDaemon design. |
+| [Default branch](https://github.com/steer-org/steer) | Development source. Preview builds, when published, ship via the [preview cask](https://github.com/steer-org/homebrew-tap/blob/HEAD/Casks/steer@alpha.rb). |
 
-A shared schema number does **not** guarantee feature parity. For example, v0.15.8 and the preview both use schema 10, but the older parser predates remote rule sets and selector routes. Export or back up the original before opening it in a newer build. For older binaries, check the release tag's field definitions.
+A shared schema number does **not** guarantee feature parity. For example, v0.15.8 and v0.16.0 both use schema 10, but the older parser predates remote rule sets and selector routes. Export or back up the original before opening it in a newer build. For older binaries, check the release tag's field definitions.
 
 ## Platform matrix
 

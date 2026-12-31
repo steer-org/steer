@@ -4,7 +4,7 @@
 
 ## Install from a release
 
-Choose [stable Linux packages](https://github.com/steer-org/steer/releases/tag/v0.15.8) or a [preview with Linux assets](SCOPE.md#release-channels). Install sing-box, iproute2, nftables, CA certificates, tar and zstd. The host needs a working TUN device. Check that sing-box is available at `/usr/bin/sing-box` and nft at `/usr/sbin/nft`.
+Choose [stable Linux packages](https://github.com/steer-org/steer/releases/tag/v0.16.0) or another [release with Linux assets](SCOPE.md#release-channels). Install sing-box, iproute2, nftables, CA certificates, tar and zstd. The host needs a working TUN device. Check that sing-box is available at `/usr/bin/sing-box` and nft at `/usr/sbin/nft`.
 
 Download the archive for your CPU and `SHA256SUMS` from the **same release** into a clean directory. For x86_64, run the following in order, stopping on any error. Replace `x86_64` with `aarch64` on ARM64.
 

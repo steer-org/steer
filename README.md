@@ -46,7 +46,7 @@ On OpenWrt and Linux, start with the supplied configuration. It leaves Steer dis
 - **Sources.** Import node links, refresh subscriptions, or use a supported sing-box policy. Review what a source controls before enabling rule updates. [Import formats](docs/SUBSCRIPTION_COMPATIBILITY.md)
 - **Diagnostics.** Check the active configuration, probe a node or route, and compare the result with a direct connection.
 
-The guides describe the default branch. The macOS preview adds [smart switching](docs/MACOS.md#smart-switching) for choosing an exit and [VPN On Demand](docs/MACOS.md#vpn-on-demand) for starting and stopping the tunnel. See [release differences](docs/SCOPE.md#release-channels) before choosing a build.
+The guides describe the current 0.16 release and default branch. On macOS, Steer also provides [smart switching](docs/MACOS.md#smart-switching) for choosing an exit and [VPN On Demand](docs/MACOS.md#vpn-on-demand) for starting and stopping the tunnel. See [release differences](docs/SCOPE.md#release-channels) before choosing a build.
 
 ## Security and access control
 

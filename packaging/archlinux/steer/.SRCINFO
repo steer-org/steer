@@ -1,6 +1,6 @@
 pkgbase = steer
 	pkgdesc = Transparent proxy policy compiler and Linux systemd adapter
-	pkgver = 0.16.0alpha10
+	pkgver = 0.16.0
 	pkgrel = 1
 	url = https://github.com/steer-org/steer
 	arch = x86_64
@@ -16,7 +16,7 @@ pkgbase = steer
 	noextract = steer-geodata.tar.zst
 	backup = etc/steer/config.json
 	install = steer.install
-	source = steer::git+https://github.com/steer-org/steer.git#commit=ce2d021da7da78093c63e409b7c473341c129b69
+	source = steer::git+https://github.com/steer-org/steer.git#commit=e1489135d4a9b346a21cd516045db14d26e9a218
 	source = steer-geodata.tar.zst::https://steer-org.github.io/steer/geodata/latest/steer-geodata.tar.zst
 	sha256sums = SKIP
 	sha256sums = SKIP

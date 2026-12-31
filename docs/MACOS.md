@@ -12,7 +12,7 @@ brew install --cask steer-org/tap/steer
 open -a Steer
 ```
 
-Alternatively, extract `steer-macos-arm64.zip` from the [macOS release](https://github.com/steer-org/steer/releases/tag/v0.15.9) and move `Steer.app` into Applications. Launch it from that location.
+Alternatively, extract `steer-macos-arm64.zip` from the [macOS release](https://github.com/steer-org/steer/releases/tag/v0.16.0) and move `Steer.app` into Applications. Launch it from that location.
 
 1. Add a subscription or local file under **Sources**, or configure a node manually. Review [source formats and update behavior](SUBSCRIPTION_COMPATIBILITY.md).
 2. Choose a route, a resolver and a default rule. Put any [domain exceptions](CONFIGURATION.md) above the default.
@@ -37,13 +37,13 @@ During a live apply, Steer keeps the outer VPN session open. A changed runtime m
 
 The extension supplies DNS and routing settings for the lifetime of the tunnel. Normal DNS queries entering the tunnel use the configured profiles. Apps can still choose their own encrypted DNS.
 
-- Stable 0.15.9 uses direct DNS when no override applies. The 0.16 preview follows the traffic route by default. See [DNS precedence](CONFIGURATION.md#dns-routing).
+- Starting in 0.16.0, DNS queries follow the traffic route by default (earlier 0.15.9 builds used direct DNS when no override applied). See [DNS precedence](CONFIGURATION.md#dns-routing).
 - Private networks normally stay local. Explicit non-direct private destinations and [WireGuard AllowedIPs](WIREGUARD.md) can bring them into the tunnel. Some routing mode changes require a reconnect.
 - The current extension leaves loopback, link-local and multicast networks to macOS and avoids selecting Continuity interfaces as the physical uplink. This matters for AirDrop, iPhone Mirroring and local discovery.
 
 ## Smart switching
 
-Available in the **0.16 preview**. In the routing graph, pick an exit group and choose a fixed member, automatic testing for a node pool, or a named smart policy. A group can have up to eight policies. Only the active policy runs background probes.
+In the routing graph, pick an exit group and choose a fixed member, automatic testing for a node pool, or a named smart policy. A group can have up to eight policies. Only the active policy runs background probes.
 
 For example, a group could contain a direct route and a WireGuard route to a private service. Choose direct when a local DNS probe returns the expected private address, and use the tunnel as the fallback elsewhere. Ensure the service and its resolver are both reachable over the selected path.
 
@@ -53,13 +53,13 @@ For example, a group could contain a direct route and a WireGuard route to a pri
 
 ## VPN On Demand
 
-The 0.16 preview can ask macOS when to start or stop the **whole tunnel**. Smart switching chooses an exit *inside* a tunnel.
+Steer can ask macOS when to start or stop the **whole tunnel**. Smart switching chooses an exit *inside* a tunnel.
 
 Enable On Demand with at least one active rule. Select a network type and optional matching conditions such as Wi-Fi SSIDs, DNS servers or search domains. Choose connect, disconnect, leave unchanged, or evaluate a connection by domain. Review the options for sleep and quitting the app if the tunnel reconnects unexpectedly.
 
 ## Node region flags
 
-In builds after 0.16.0-alpha.10, the overview and routing graph share a cache of node regions. Steer resolves node hostnames automatically for these labels. A flag reflects the registration data for an IP address and may differ from the server’s physical location.
+The overview and routing graph share a cache of node regions. Steer resolves node hostnames automatically for these labels. A flag reflects the registration data for an IP address and may differ from the server’s physical location.
 
 ## Updates and migration
 
@@ -77,7 +77,7 @@ Upgrading from the legacy LaunchDaemon build (0.15.8 or earlier)? On first launc
 ## Troubleshooting
 
 - **Cannot connect:** verify that macOS approved both the extension and VPN configuration. Start from the app before testing On Demand.
-- **Unexpected exit:** check the first matching rule, current strategy and active member. In the preview, diagnostics accept a hostname or an IP address.
+- **Unexpected exit:** check the first matching rule, current strategy and active member. Diagnostics accept a hostname or an IP address.
 - **Missing changes:** compare the draft, saved and active configurations. A masked JSON preview may still contain private domains or addresses.
-- **Logs:** the 0.16 preview keeps recent tunnel logs with a 24-hour retention window. Redact private network details before sharing.
+- **Logs:** Steer keeps recent tunnel logs with a 24-hour retention window. Redact private network details before sharing.
 - **Unsupported features:** the Mac adapter rejects source MAC rules, Linux kernel bypass options and Tor nodes.
