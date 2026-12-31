@@ -448,7 +448,7 @@ jobs:
 
   pages:
     name: Deploy stable OpenWrt repository
-    if: ${{ needs.prepare.outputs.mac_only != 'true' && !contains(github.ref_name, '-') }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.publish.result == 'success' && needs.prepare.outputs.mac_only != 'true' && !contains(github.ref_name, '-') }}
     needs: [prepare, publish]
     concurrency:
       group: pages-site
