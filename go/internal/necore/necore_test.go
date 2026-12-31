@@ -240,9 +240,10 @@ func TestLogBufferWallClockTimestamp24hRetentionAndClear(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "logs", "tunnel.log")
 
+	recentStamp := time.Now().Add(-1 * time.Hour).Format("2006-01-02 15:04:05")
 	buf := newLogBuffer(10, logPath)
 	buf.appendLine("[1299] INFO outbound connected")
-	buf.appendLine("2026-12-25 01:02:03 already stamped")
+	buf.appendLine(recentStamp + " already stamped")
 	buf.Close()
 
 	snap := buf.SnapshotOrTail(10)
@@ -252,7 +253,7 @@ func TestLogBufferWallClockTimestamp24hRetentionAndClear(t *testing.T) {
 	if !hasWallClockPrefix(snap[0]) || !strings.Contains(snap[0], "[1299] INFO outbound connected") {
 		t.Fatalf("expected wall-clock timestamp prefix, got %q", snap[0])
 	}
-	if snap[1] != "2026-12-25 01:02:03 already stamped" {
+	if snap[1] != recentStamp+" already stamped" {
 		t.Fatalf("expected existing wall-clock timestamp not to double-stamp, got %q", snap[1])
 	}
 
