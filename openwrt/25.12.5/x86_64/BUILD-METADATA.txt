@@ -1,0 +1,7 @@
+OpenWrt release: 25.12.5
+OpenWrt target: x86/64
+Source revision: e8021bf7579b402556d27db03091f9254e86157e
+Geo data version: 202612302203
+Geo manifest SHA256: 39c7231d26fa2610e73b6596a3b0b9ff373da0dc02eb72e6eed9da63855446a4
+sing-box mirrored SHA256: fd02e032f48129899c82ad603b1ed5560c16aa341d6ab0473a9e96b3be3ee5cb
+Repository key SHA256: 26ea598c23daedaf7580f6fb6433a511987dbaae8bb80b4f34c12b45475ee2fc
